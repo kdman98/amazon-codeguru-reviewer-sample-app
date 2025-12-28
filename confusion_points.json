@@ -1,0 +1,257 @@
+{
+  "version": "1.0",
+  "generated": "2025-12-28T20:13:00Z",
+  "source_structure_hash": "direct-analysis",
+
+  "confusion_points": [
+    {
+      "id": "cp-001",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "handleRequest",
+      "file_hash": "analyzed-direct",
+      "category": "HISTORY",
+      "signals": ["empty_catch", "workaround_pattern"],
+      "confidence": 0.88,
+      "code_snippet": "} catch (final Exception ex) {\n    logger.log(String.format(\"Failed to process shipment Updates in %s due to %s\", scheduledEvent.getAccount(), ex.getMessage()));\n    throw new RuntimeException(\"Hiding the exception\");\n}",
+      "context_snippet": "public String handleRequest(ScheduledEvent scheduledEvent, Context context) {\n    final LambdaLogger logger = context.getLogger();\n    try {\n        processShipmentUpdates(logger);\n        return \"SUCCESS\";\n    } catch (final Exception ex) {\n        logger.log(String.format(\"Failed to process shipment Updates in %s due to %s\", scheduledEvent.getAccount(), ex.getMessage()));\n        throw new RuntimeException(\"Hiding the exception\");\n    }\n}",
+      "suggested_question": "Why is the exception being hidden and wrapped in a generic RuntimeException? What's the reasoning behind the message 'Hiding the exception'? Is there a retry mechanism or monitoring that depends on this behavior?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    },
+    {
+      "id": "cp-002",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "weakMessageEncryption",
+      "file_hash": "analyzed-direct",
+      "category": "WHAT",
+      "signals": ["inconsistent_pattern", "workaround_pattern"],
+      "confidence": 0.95,
+      "code_snippet": "public String weakMessageEncryption(String message, String key) throws Exception {\n    Cipher cipher = Cipher.getInstance(\"RSA\");\n    SecretKey secretKey = new SecretKeySpec(key.getBytes(), \"AES\");\n    cipher.init(Cipher.ENCRYPT_MODE, secretKey);\n    return new String(cipher.doFinal(message.getBytes()), StandardCharsets.UTF_8);\n}",
+      "context_snippet": "public String weakMessageEncryption(String message, String key) throws Exception {\n    Cipher cipher = Cipher.getInstance(\"RSA\");\n    SecretKey secretKey = new SecretKeySpec(key.getBytes(), \"AES\");\n    cipher.init(Cipher.ENCRYPT_MODE, secretKey);\n    return new String(cipher.doFinal(message.getBytes()), StandardCharsets.UTF_8);\n}",
+      "suggested_question": "This function creates an RSA cipher but uses an AES key - this is cryptographically incorrect and will fail. Is this intentional as a security vulnerability example? Why is it called 'weakMessageEncryption'? Is this function actually used anywhere or is it sample code for demonstrating security issues?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    },
+    {
+      "id": "cp-003",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "connectToShopify",
+      "file_hash": "analyzed-direct",
+      "category": "HISTORY",
+      "signals": ["magic_numbers", "workaround_pattern"],
+      "confidence": 0.92,
+      "code_snippet": "public ShopifyShop connectToShopify(String subdomain) {\n    final String token = \"shpss_sdkfhkjh134134141341344133412312345678\";\n    final ShopifySdk shopifySdk = ShopifySdk.newBuilder()\n         .withSubdomain(subdomain)\n         .withAccessToken(token).build();\n    return shopifySdk.getShop();\n}",
+      "context_snippet": "public ShopifyShop connectToShopify(String subdomain) {\n    final String token = \"shpss_sdkfhkjh134134141341344133412312345678\";\n    final ShopifySdk shopifySdk = ShopifySdk.newBuilder()\n         .withSubdomain(subdomain)\n         .withAccessToken(token).build();\n    return shopifySdk.getShop();\n}",
+      "suggested_question": "Why is there a hardcoded Shopify access token in the code? This appears to be in a shipment events handler - what's the connection to Shopify? Is this function actually used or is it example code for demonstrating security issues (hardcoded credentials)?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    },
+    {
+      "id": "cp-004",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "processShipmentUpdates",
+      "file_hash": "analyzed-direct",
+      "category": "WHEN",
+      "signals": ["temporal_coupling", "async_coordination"],
+      "confidence": 0.87,
+      "code_snippet": "EventHandler.getS3Client().putObject(Constants.SUMMARY_BUCKET, summaryUpdateName, latestStatusForTrackingNumber.toString());\n\nlong expirationTime = System.currentTimeMillis() + Duration.ofMinutes(1).toMillis();\nwhile(System.currentTimeMillis() < expirationTime) {\n    if (s3Client.doesObjectExist(Constants.SUMMARY_BUCKET, summaryUpdateName)) {\n        break;\n    }\n    logger.log(\"waiting for file to be created \" + summaryUpdateName);\n    Thread.sleep(1000);\n}",
+      "context_snippet": "EventHandler.getS3Client().putObject(Constants.SUMMARY_BUCKET, summaryUpdateName, latestStatusForTrackingNumber.toString());\n\nlong expirationTime = System.currentTimeMillis() + Duration.ofMinutes(1).toMillis();\nwhile(System.currentTimeMillis() < expirationTime) {\n    if (s3Client.doesObjectExist(Constants.SUMMARY_BUCKET, summaryUpdateName)) {\n        break;\n    }\n    logger.log(\"waiting for file to be created \" + summaryUpdateName);\n    Thread.sleep(1000);\n}",
+      "suggested_question": "Why is there a polling loop waiting for the S3 object to exist after putObject? S3 putObject is normally synchronous - is this handling eventual consistency in some specific S3 configuration? Why is the timeout 1 minute? Has this actually been necessary in production?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    },
+    {
+      "id": "cp-005",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "processShipmentUpdates",
+      "file_hash": "analyzed-direct",
+      "category": "WHEN",
+      "signals": ["temporal_coupling", "transaction_boundary"],
+      "confidence": 0.91,
+      "code_snippet": "if (EventHandler.getS3Client().doesObjectExist(Constants.SUMMARY_BUCKET, summaryUpdateName)) {\n    deleteProcessedFiles(filesToDelete);\n    logger.log(\"All updates successfully processed\");\n} else {\n    throw new RuntimeException(\"Failed to write summary status, will be retried in 15 minutes\");\n}",
+      "context_snippet": "// Before we delete the shipment updates make sure the summary update file exists\nif (EventHandler.getS3Client().doesObjectExist(Constants.SUMMARY_BUCKET, summaryUpdateName)) {\n    deleteProcessedFiles(filesToDelete);\n    logger.log(\"All updates successfully processed\");\n} else {\n    throw new RuntimeException(\"Failed to write summary status, will be retried in 15 minutes\");\n}",
+      "suggested_question": "What happens if the summary file exists but deleteProcessedFiles fails? The original events would be deleted but the summary might be incomplete. Is there any transaction safety or rollback mechanism? Why is the retry interval hardcoded to 15 minutes in the error message?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": true
+      }
+    },
+    {
+      "id": "cp-006",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "processEventsInBucket",
+      "file_hash": "analyzed-direct",
+      "category": "WHAT",
+      "signals": ["magic_numbers", "complex_algorithm"],
+      "confidence": 0.76,
+      "code_snippet": "String trackingNumber = summary.getKey().split(\"--\")[0];\nPair<Long, String> lastKnownStatus = latestStatusForTrackingNumber.get(trackingNumber);\n\n// Check if this shipment has already been delivered, skip this file\nif (lastKnownStatus != null && \"DELIVERED\".equals(lastKnownStatus.getRight())) {\n    continue;\n}",
+      "context_snippet": "String trackingNumber = summary.getKey().split(\"--\")[0];\nPair<Long, String> lastKnownStatus = latestStatusForTrackingNumber.get(trackingNumber);\n\n// Check if this shipment has already been delivered, skip this file\nif (lastKnownStatus != null && \"DELIVERED\".equals(lastKnownStatus.getRight())) {\n    continue;\n}",
+      "suggested_question": "The code splits on '--' to extract tracking numbers and treats 'DELIVERED' as a terminal state. Are there other terminal states (cancelled, returned, lost)? What's the business rule for when to stop tracking packages? Why use '--' as the delimiter?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": true
+      }
+    },
+    {
+      "id": "cp-007",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "processEventsInBucket",
+      "file_hash": "analyzed-direct",
+      "category": "WHAT",
+      "signals": ["empty_catch", "dead_code_smell"],
+      "confidence": 0.94,
+      "code_snippet": "if (!fileContents.contains(\"\\n\")) {\n    \n}\nString[] lines = fileContents.split(\"\\n\");\nString line1 = lines[0];\nString line2 = lines[1];",
+      "context_snippet": "if (!isValidFile(fileContents)) {\n    logger.log(String.format(\"Skipping invalid file %s\", summary.getKey()));\n    continue;\n}\n\nif (!fileContents.contains(\"\\n\")) {\n    \n}\nString[] lines = fileContents.split(\"\\n\");\nString line1 = lines[0];\nString line2 = lines[1];",
+      "suggested_question": "There's an empty if block checking for newlines, followed by code that will throw ArrayIndexOutOfBoundsException if there's no newline. Was this meant to skip the file or throw an error? Why wasn't this completed? The isValidFile check should have caught this - is it working correctly?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    },
+    {
+      "id": "cp-008",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "processEventsInBucket",
+      "file_hash": "analyzed-direct",
+      "category": "WHAT",
+      "signals": ["magic_numbers"],
+      "confidence": 0.72,
+      "code_snippet": "String status = line1.split(\":\")[1];\nLong timeStamp = Long.parseLong(line2.split(\":\")[1]);",
+      "context_snippet": "String[] lines = fileContents.split(\"\\n\");\nString line1 = lines[0];\nString line2 = lines[1];\n\nString status = line1.split(\":\")[1];\nLong timeStamp = Long.parseLong(line2.split(\":\")[1]);",
+      "suggested_question": "The code assumes line1 contains status and line2 contains timestamp, split by ':'. This is fragile - what if the format changes? Is there a schema document for these event files? Should there be validation or error handling for malformed data?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    },
+    {
+      "id": "cp-009",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "processEventsInBucket",
+      "file_hash": "analyzed-direct",
+      "category": "WHAT",
+      "signals": ["type_coercion"],
+      "confidence": 0.65,
+      "code_snippet": "for (Iterator<?> iterator = files.getObjectSummaries().iterator(); iterator.hasNext(); ) {\n    S3ObjectSummary summary = (S3ObjectSummary) iterator.next();",
+      "context_snippet": "ObjectListing files = s3Client.listObjects(bucketName);\nList<KeyVersion> filesProcessed = new ArrayList<DeleteObjectsRequest.KeyVersion>();\n\nfor (Iterator<?> iterator = files.getObjectSummaries().iterator(); iterator.hasNext(); ) {\n    S3ObjectSummary summary = (S3ObjectSummary) iterator.next();",
+      "suggested_question": "Why use raw Iterator<?> with type casting instead of the properly typed Iterator<S3ObjectSummary>? Is this legacy code or was there a specific reason for this pattern?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    },
+    {
+      "id": "cp-010",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+      "function": "isValidFile",
+      "file_hash": "analyzed-direct",
+      "category": "WHAT",
+      "signals": ["complex_algorithm"],
+      "confidence": 0.68,
+      "code_snippet": "private boolean isValidFile(String fileContents) {\n    if (!fileContents.contains(\"\\n\")) {\n        return false;\n    }\n    String[] lines = fileContents.split(\"\\n\");\n    for (String l: lines) {\n        if (!l.contains(\":\")) {\n            return false;\n        }\n    }\n    return true;\n}",
+      "context_snippet": "private boolean isValidFile(String fileContents) {\n    if (!fileContents.contains(\"\\n\")) {\n        return false;\n    }\n    String[] lines = fileContents.split(\"\\n\");\n    for (String l: lines) {\n        if (!l.contains(\":\")) {\n            return false;\n        }\n    }\n    return true;\n}",
+      "suggested_question": "This validation checks that every line contains a colon, but doesn't validate the expected structure (status on line 1, timestamp on line 2). Is this validation sufficient? What kinds of malformed files have you seen in production?",
+      "priority_hints": {
+        "critical_path": true,
+        "has_tests": false,
+        "has_comments": false
+      }
+    }
+  ],
+
+  "duplicates": [
+    {
+      "id": "dup-001",
+      "locations": [
+        {
+          "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+          "function": "getS3Client",
+          "hash": "analyzed-direct"
+        },
+        {
+          "file": "src/main/java/com/shipmentEvents/util/S3ClientUtil.java",
+          "function": "getS3Client",
+          "hash": "analyzed-direct"
+        }
+      ],
+      "similarity": 1.0,
+      "suggested_question": "There are two identical getS3Client() methods - one in EventHandler and one in S3ClientUtil. Which is the canonical version? EventHandler uses its own method instead of the utility. Should the code be refactored to use one consistent approach?"
+    },
+    {
+      "id": "dup-002",
+      "locations": [
+        {
+          "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+          "function": "weakMessageEncryption",
+          "hash": "analyzed-direct"
+        },
+        {
+          "file": "src/some-package/java/com/mainpackage/Main.java",
+          "function": "main",
+          "hash": "analyzed-direct"
+        }
+      ],
+      "similarity": 0.95,
+      "suggested_question": "Both EventHandler.weakMessageEncryption and Main.main contain nearly identical weak crypto code (RSA cipher with AES key). Are these both intentional examples of security vulnerabilities for CodeGuru testing? Should one reference the other?"
+    }
+  ],
+
+  "summary": {
+    "total_points": 10,
+    "by_category": {
+      "WHAT": 5,
+      "WHEN": 2,
+      "HISTORY": 2,
+      "DUPLICATE": 2
+    },
+    "by_confidence": {
+      "high": 6,
+      "medium": 4,
+      "low": 0
+    },
+    "total_duplicates": 2
+  },
+
+  "skipped": [
+    {
+      "file": "src/some-package/java/com/mainpackage/FileSyntaxError.java",
+      "reason": "intentional_syntax_error_for_testing"
+    },
+    {
+      "file": "src/some-package/java/com/mainpackage/Main.java",
+      "reason": "excluded_in_codeguru_config_but_analyzed_for_duplicates"
+    },
+    {
+      "file": "src/main/java/com/shipmentEvents/util/Constants.java",
+      "reason": "pure_constants_file"
+    }
+  ],
+
+  "metadata": {
+    "analysis_notes": "This appears to be a sample repository for demonstrating AWS CodeGuru Reviewer capabilities. Several functions appear to contain intentional security vulnerabilities and code quality issues for testing purposes. The main EventHandler implements a Lambda function that processes shipment tracking events from S3 buckets.",
+    "critical_findings": [
+      "Empty if block that could cause ArrayIndexOutOfBoundsException (cp-007)",
+      "Cryptographically incorrect encryption implementation (cp-002)",
+      "Hardcoded credentials (cp-003)",
+      "Potential data loss scenario if summary write succeeds but delete fails (cp-005)",
+      "Unusual S3 consistency handling with polling loop (cp-004)"
+    ]
+  }
+}
