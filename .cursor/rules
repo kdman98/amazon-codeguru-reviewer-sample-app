@@ -1,0 +1,201 @@
+# Cursor Rules for Amazon CodeGuru Reviewer Sample App
+
+## CRITICAL CONTEXT
+
+This is a TRAINING repository with INTENTIONALLY FLAWED CODE. Most code issues are pedagogical examples demonstrating what CodeGuru Reviewer can detect.
+
+**Before making ANY code suggestions:**
+1. Check if the issue is in CLAUDE.md as an intentional flaw
+2. If intentional, explain the lesson rather than "fixing" it
+3. If unclear, ask the user before modifying
+
+## Code Style (Intentionally Inconsistent)
+
+This repository intentionally violates best practices for educational purposes:
+- Raw types without generics (intentional - teaches type safety)
+- Magic numbers and strings (intentional - teaches use of constants)
+- Missing error handling (intentional - teaches defensive programming)
+- No input validation (intentional - teaches validation importance)
+
+**Do NOT suggest "fixing" these unless user explicitly requests modernization.**
+
+## Patterns to AVOID (This Repo Shows What NOT To Do)
+
+### Security Anti-Patterns (All Intentional)
+- Hardcoded API tokens (EventHandler::connectToShopify)
+- Hardcoded database passwords (application.conf)
+- Weak cryptography with algorithm mismatches (EventHandler::weakMessageEncryption)
+- Embedded SSH private keys (setup.yml)
+
+**Never suggest adding real credentials or "improving" credential handling in this demo code.**
+
+### Code Quality Anti-Patterns (Mostly Intentional)
+- Exception swallowing and re-throwing as generic RuntimeException
+- Unnecessary polling loops (S3 consistency misunderstanding)
+- Code duplication (getS3Client in two places)
+- Raw Iterator<?> with type casting
+- Fragile string parsing with no error handling
+- No test coverage
+
+**These teach lessons about what CodeGuru detects. Don't automatically "fix" them.**
+
+## Suspected ACTUAL Bugs (Should Be Fixed)
+
+### High Priority
+1. **Empty if block at EventHandler.java line ~145**
+   ```java
+   if (!fileContents.contains("\n")) {
+       // EMPTY - will crash on next line!
+   }
+   String[] lines = fileContents.split("\n");
+   String line1 = lines[0];  // ArrayIndexOutOfBoundsException
+   ```
+   **Action**: Suggest completing this block (skip file or throw error)
+
+2. **Transaction safety at EventHandler.java line ~107**
+   - Summary write succeeds but deleteProcessedFiles() could fail partway
+   - No rollback mechanism
+   **Action**: Ask if this is intentional; if not, suggest idempotency approach
+
+### Medium Priority
+3. **Duplicate Shopify SDK dependencies**
+   - pom.xml has both v2.3.0 and v1.4.0
+   **Action**: Clarify if this demonstrates dependency conflicts or should be fixed
+
+### Unclear
+4. **Weak validation in isValidFile()**
+   - Only checks for colons, not actual format
+   **Action**: Ask if weak validation is the lesson or incomplete implementation
+
+## Before Modifying
+
+### Never Touch (Intentional Examples)
+- `weakMessageEncryption()` - Crypto flaw example
+- `connectToShopify()` - Hardcoded credentials example
+- Exception handling in `handleRequest()` - Exception swallowing example
+- S3 polling loop in `processShipmentUpdates()` - Unnecessary polling example
+- Raw Iterator in `processEventsInBucket()` - Type safety example
+- Duplicate `getS3Client()` methods - Code duplication example
+
+### Ask First (Possible Real Bugs)
+- Empty if block in `processEventsInBucket()`
+- Transaction handling in `processShipmentUpdates()`
+- Validation logic in `isValidFile()`
+- Duplicate dependencies in pom.xml
+
+### Safe to Modify
+- Documentation and comments
+- README improvements
+- LEARNING.md creation (suggested)
+- Test files (none exist - could add if requested)
+
+## Testing Requirements
+
+**Current State**: No tests exist (intentional anti-pattern)
+
+**If user asks to add tests**:
+- Focus on demonstrating what tests should look like
+- Test the business logic (tracking number aggregation, timestamp comparison)
+- Show how to mock S3 client
+- Demonstrate validation testing
+
+**Do NOT**: Fix the intentional flaws before testing them. Tests can demonstrate why the flaws are problems.
+
+## When Suggesting Changes
+
+### Template for Intentional Flaws
+```
+This appears to be an intentional flaw for CodeGuru demonstration:
+- Issue: [describe the problem]
+- Lesson: [what it teaches]
+- Correct approach: [what should be done instead]
+
+Should I explain the correct pattern, or were you looking for something else?
+```
+
+### Template for Suspected Bugs
+```
+This appears to be an unintentional bug (not in the intentional flaws list):
+- Issue: [describe the problem]
+- Impact: [what breaks]
+- Suggested fix: [how to fix it]
+
+Should I fix this, or is this also an intentional example?
+```
+
+## Documentation Approach
+
+When adding comments to intentional flaws, use this format:
+```java
+// INTENTIONAL FLAW for CodeGuru demonstration
+// BAD PRACTICE: [explain what's wrong]
+// CORRECT APPROACH: [explain what should be done]
+// DETECTS: [what CodeGuru should flag]
+```
+
+Example:
+```java
+// INTENTIONAL FLAW for CodeGuru demonstration
+// BAD PRACTICE: RSA cipher cannot use AES key - algorithm mismatch
+// CORRECT APPROACH: Use matching cipher and key types (e.g., AES cipher with AES key)
+// DETECTS: CodeGuru Reviewer should flag cryptographic misuse
+public String weakMessageEncryption(String message, String key) throws Exception {
+    Cipher cipher = Cipher.getInstance("RSA");
+    SecretKey secretKey = new SecretKeySpec(key.getBytes(), "AES");
+    cipher.init(Cipher.ENCRYPT_MODE, secretKey);
+    return new String(cipher.doFinal(message.getBytes()), StandardCharsets.UTF_8);
+}
+```
+
+## Project-Specific Conventions
+
+### File Naming in S3
+- Pattern: `<trackingNumber>--<uuid>`
+- Tracking number is everything before first `--`
+
+### Event File Format
+- Line 1: `status:<STATUS>`
+- Line 2: `timestamp:<UNIX_TIMESTAMP_MILLIS>`
+- Additional lines: metadata (optional)
+
+### Business Logic
+- Latest timestamp wins for each tracking number
+- DELIVERED is terminal state (skip further processing)
+- Failed Lambda invocations retry in 15 minutes
+
+## CodeGuru Integration
+
+This project uses:
+- `aws-codeguru-reviewer.yml` - Excludes certain files from analysis
+- `.github/workflows/codeguru.yml` - Runs CodeGuru on push
+
+**When suggesting CodeGuru config changes:**
+- Explain which files are excluded and why
+- Demonstrate suppression syntax if asked
+- Show how to add new exclusions
+
+## Dependency Management
+
+**Known Issue**: Duplicate Shopify SDK dependency (2.3.0 and 1.4.0)
+- Unclear if intentional (demonstrating dependency conflicts)
+- Ask before removing either version
+
+## Quick Response Guide
+
+**User asks**: "Why is this code so bad?"
+**Response**: "This is a training repository - most issues are intentional. Let me explain what lesson each flaw teaches..."
+
+**User asks**: "Fix all the security issues"
+**Response**: "Most security issues here are intentional for CodeGuru demonstration. Should I explain the correct approaches instead, or are you looking to modernize this for actual use?"
+
+**User asks**: "Add tests"
+**Response**: "Currently there are no tests (intentional anti-pattern). Would you like me to add tests that demonstrate proper testing practices, including testing the intentional flaws to show why they're problematic?"
+
+**User asks**: "Why is there an empty if block?"
+**Response**: "That's likely an unintentional bug (cp-007 in CLAUDE.md). It will cause ArrayIndexOutOfBoundsException. Should I fix this, or is this also meant as an example?"
+
+## Summary
+
+**Default Behavior**: Assume code issues are intentional until proven otherwise. Explain lessons rather than automatically fixing. Always check CLAUDE.md first.
+
+**Golden Rule**: This is a "what NOT to do" repository. Treat every apparent bug as a potential teaching moment.
