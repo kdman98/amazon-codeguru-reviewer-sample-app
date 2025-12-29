@@ -1,0 +1,248 @@
+{
+  "version": "1.0",
+  "generated": "2025-12-29T10:00:00Z",
+
+  "query": {
+    "original": "shipmentEvents and related classes only",
+    "parsed": {
+      "intent": "anchor_package",
+      "anchor": "com.shipmentEvents package",
+      "direction": "both",
+      "depth": {
+        "downstream": 2,
+        "upstream": 1
+      }
+    }
+  },
+
+  "anchor": {
+    "package": "com.shipmentEvents",
+    "type": "package",
+    "confidence": 1.0,
+    "description": "Lambda handler for processing shipment event updates from multiple S3 buckets"
+  },
+
+  "scope": {
+    "files": [
+      {
+        "path": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+        "role": "anchor",
+        "reason": "Main Lambda handler class for processing shipment events from S3 buckets",
+        "type": "service",
+        "lines": 196,
+        "key_responsibilities": [
+          "Processes shipment event updates from multiple S3 sources",
+          "Aggregates latest status for each tracking number",
+          "Writes summary to S3 bucket",
+          "Deletes processed event files"
+        ]
+      },
+      {
+        "path": "src/main/java/com/shipmentEvents/util/Constants.java",
+        "role": "downstream",
+        "reason": "Imported by EventHandler - provides bucket names and configuration constants",
+        "type": "configuration",
+        "depth": 1,
+        "lines": 11,
+        "key_data": [
+          "BUCKETS_TO_PROCESS: List of event source buckets",
+          "SUMMARY_BUCKET: Destination bucket for aggregated status"
+        ]
+      },
+      {
+        "path": "src/main/java/com/shipmentEvents/util/S3ClientUtil.java",
+        "role": "lateral",
+        "reason": "Utility class in same package - provides S3 client initialization (though not directly used by EventHandler)",
+        "type": "utility",
+        "depth": 0,
+        "lines": 14,
+        "note": "Duplicate functionality with EventHandler.getS3Client()"
+      }
+    ],
+
+    "external_dependencies": [
+      {
+        "type": "AWS SDK",
+        "artifacts": [
+          "com.amazonaws:aws-lambda-java-core:1.2.0",
+          "com.amazonaws:aws-lambda-java-events:2.2.6",
+          "com.amazonaws:aws-java-sdk-s3:1.12.261"
+        ],
+        "classes_used": [
+          "com.amazonaws.services.lambda.runtime.RequestHandler",
+          "com.amazonaws.services.lambda.runtime.events.ScheduledEvent",
+          "com.amazonaws.services.s3.AmazonS3",
+          "com.amazonaws.services.s3.model.ObjectListing",
+          "com.amazonaws.services.s3.model.S3ObjectSummary",
+          "com.amazonaws.services.s3.model.DeleteObjectsRequest"
+        ],
+        "reason": "Core AWS Lambda and S3 functionality for event processing"
+      },
+      {
+        "type": "Apache Commons",
+        "artifacts": [
+          "org.apache.commons:commons-lang3:3.8"
+        ],
+        "classes_used": [
+          "org.apache.commons.lang3.tuple.Pair",
+          "org.apache.commons.lang3.tuple.MutablePair"
+        ],
+        "reason": "Used for storing tracking number status pairs (timestamp, status)"
+      },
+      {
+        "type": "Third-party API",
+        "artifacts": [
+          "com.channelape:shopify-sdk:2.3.0"
+        ],
+        "classes_used": [
+          "com.shopify.ShopifySdk",
+          "com.shopify.model.ShopifyShop"
+        ],
+        "reason": "Used in connectToShopify method (though not part of main flow)",
+        "note": "Appears to be example code, not used in main shipment processing"
+      }
+    ],
+
+    "data_models": [
+      {
+        "name": "Shipment Event File Format",
+        "type": "external",
+        "description": "S3 files containing shipment status updates",
+        "structure": {
+          "filename_format": "<tracking_number>--<uuid>",
+          "content_format": [
+            "Line 1: status:<STATUS_VALUE>",
+            "Line 2: timestamp:<UNIX_TIMESTAMP>",
+            "Additional lines: tracking history and address"
+          ],
+          "example": "8787323232232332--55322798-dd29-4a04-97f4-93e18feed554"
+        },
+        "storage": [
+          "shipment-events-from-scanner (S3 bucket)",
+          "shipment-events-from-mobile-app (S3 bucket)"
+        ]
+      },
+      {
+        "name": "Latest Status Map",
+        "type": "runtime",
+        "description": "In-memory aggregation of latest status per tracking number",
+        "structure": "Map<String, Pair<Long, String>>",
+        "keys": "Tracking number",
+        "values": "Pair of (timestamp, status)"
+      },
+      {
+        "name": "Summary Output",
+        "type": "external",
+        "description": "Aggregated status written to summary bucket",
+        "storage": "shipment-events-summary (S3 bucket)",
+        "filename_format": "<current_timestamp_millis>",
+        "content": "String representation of latestStatusForTrackingNumber map"
+      }
+    ],
+
+    "excluded": [
+      {
+        "path": "src/some-package/java/com/mainpackage/FileSyntaxError.java",
+        "reason": "Different package, no relationship to shipmentEvents"
+      },
+      {
+        "path": "src/some-package/java/com/mainpackage/Main.java",
+        "reason": "Different package, no relationship to shipmentEvents"
+      }
+    ],
+
+    "config_sections": [
+      {
+        "file": "pom.xml",
+        "sections": [
+          "dependencies.aws-lambda-java-core",
+          "dependencies.aws-lambda-java-events",
+          "dependencies.aws-java-sdk-s3",
+          "dependencies.commons-lang3",
+          "dependencies.shopify-sdk"
+        ],
+        "reason": "Maven dependencies required for shipmentEvents package"
+      }
+    ],
+
+    "infrastructure": [
+      {
+        "service": "AWS Lambda",
+        "trigger": "Scheduled Event (CloudWatch Events)",
+        "frequency": "Every 15 minutes (based on comments)",
+        "handler": "com.shipmentEvents.handlers.EventHandler::handleRequest"
+      },
+      {
+        "service": "AWS S3",
+        "buckets": [
+          "shipment-events-from-scanner (source)",
+          "shipment-events-from-mobile-app (source)",
+          "shipment-events-summary (destination)"
+        ],
+        "operations": [
+          "listObjects - read event files",
+          "getObjectAsString - read file contents",
+          "putObject - write summary",
+          "deleteObjects - cleanup processed files",
+          "doesObjectExist - verify summary written"
+        ]
+      }
+    ]
+  },
+
+  "summary": {
+    "total_files": 3,
+    "by_role": {
+      "anchor": 1,
+      "downstream": 1,
+      "lateral": 1,
+      "upstream": 0
+    },
+    "estimated_lines": 221,
+    "package_structure": "com.shipmentEvents with handlers and util subpackages",
+    "main_entry_point": "EventHandler.handleRequest()",
+    "business_logic": "Aggregates shipment status updates from multiple sources and maintains latest status per tracking number"
+  },
+
+  "architectural_notes": [
+    "Lambda function triggered on schedule (15-minute intervals)",
+    "Processes events from multiple S3 buckets representing different event sources (scanner, mobile app)",
+    "Event files use tracking number as identifier with random UUID suffix",
+    "Maintains eventual consistency by tracking latest timestamp per tracking number",
+    "Stops tracking packages once marked as DELIVERED",
+    "Implements cleanup by deleting processed files after successful summary write",
+    "Includes retry mechanism - throws exception if summary write fails to trigger Lambda retry"
+  ],
+
+  "warnings": [
+    {
+      "type": "duplicate_code",
+      "message": "S3ClientUtil.getS3Client() duplicates EventHandler.getS3Client() - same implementation",
+      "files": [
+        "src/main/java/com/shipmentEvents/util/S3ClientUtil.java",
+        "src/main/java/com/shipmentEvents/handlers/EventHandler.java"
+      ]
+    },
+    {
+      "type": "unused_method",
+      "message": "connectToShopify() and weakMessageEncryption() methods appear unused in main flow",
+      "file": "src/main/java/com/shipmentEvents/handlers/EventHandler.java"
+    },
+    {
+      "type": "no_tests",
+      "message": "No test files found for shipmentEvents package"
+    },
+    {
+      "type": "no_upstream_dependencies",
+      "message": "No other code in the codebase appears to call or depend on shipmentEvents classes (Lambda is triggered externally by AWS)"
+    }
+  ],
+
+  "context": {
+    "use_case": "Shipment tracking event aggregation",
+    "domain": "Logistics/Package delivery",
+    "deployment": "AWS Lambda serverless function",
+    "runtime": "Java 8+",
+    "build_tool": "Maven"
+  }
+}
