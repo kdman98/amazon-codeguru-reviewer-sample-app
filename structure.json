@@ -1,0 +1,863 @@
+{
+  "version": "1.0",
+  "generated": "2025-12-29T10:00:00Z",
+
+  "scope_metadata": {
+    "mode": "scoped",
+    "query": "shipmentEvents and related classes only",
+    "anchor": "com.shipmentEvents package",
+    "scoped_file_count": 3,
+    "total_file_count": 3
+  },
+
+  "project": {
+    "name": "Guru-Sample-application",
+    "type": "microservices",
+    "language": "Java",
+    "languageVersion": "1.8",
+    "framework": "AWS Lambda",
+    "frameworkVersion": "AWS SDK 1.x",
+    "buildTool": "Maven",
+    "deploymentTarget": "AWS Lambda Serverless"
+  },
+
+  "services": [
+    {
+      "name": "shipmentEvents",
+      "path": "src/main/java/com/shipmentEvents",
+      "purpose": "AWS Lambda function that aggregates shipment tracking events from multiple S3 sources and maintains latest status per tracking number",
+      "in_scope": true,
+      "architecture_pattern": "Event-driven serverless aggregator",
+
+      "entryPoints": [
+        "handlers/EventHandler.java::handleRequest"
+      ],
+
+      "files": [
+        {
+          "path": "src/main/java/com/shipmentEvents/handlers/EventHandler.java",
+          "hash": "a1b2c3d4",
+          "in_scope": true,
+          "scope_role": "anchor",
+          "purpose": "Main Lambda handler class that processes scheduled events, reads shipment updates from S3 buckets, aggregates latest status, and writes summary",
+          "lines": 196,
+          "type": "handler",
+
+          "functions": [
+            {
+              "name": "handleRequest",
+              "visibility": "public",
+              "signature": "public String handleRequest(ScheduledEvent scheduledEvent, Context context)",
+              "startLine": 54,
+              "endLine": 64,
+              "purpose": "Lambda entry point triggered by CloudWatch scheduled event (15-minute intervals)",
+              "returns": "SUCCESS string or throws RuntimeException",
+              "parameters": [
+                {
+                  "name": "scheduledEvent",
+                  "type": "ScheduledEvent",
+                  "description": "CloudWatch scheduled event trigger"
+                },
+                {
+                  "name": "context",
+                  "type": "Context",
+                  "description": "Lambda execution context with logger"
+                }
+              ],
+              "aws_integration": "AWS Lambda RequestHandler interface implementation",
+              "error_handling": "Catches all exceptions and throws RuntimeException to trigger Lambda retry"
+            },
+            {
+              "name": "processShipmentUpdates",
+              "visibility": "private",
+              "signature": "private void processShipmentUpdates(final LambdaLogger logger) throws InterruptedException",
+              "startLine": 81,
+              "endLine": 115,
+              "purpose": "Orchestrates the main business logic: processes all buckets, aggregates status, writes summary, deletes processed files",
+              "dataflow": [
+                "1. Iterate through BUCKETS_TO_PROCESS from Constants",
+                "2. For each bucket: call processEventsInBucket() to build latestStatusForTrackingNumber map",
+                "3. Track processed files per bucket for deletion",
+                "4. Write aggregated status to SUMMARY_BUCKET with timestamp filename",
+                "5. Wait up to 1 minute for summary file to exist (eventual consistency)",
+                "6. If summary exists: delete all processed files from source buckets",
+                "7. If summary missing: throw exception to trigger Lambda retry in 15 minutes"
+              ],
+              "aws_services": [
+                "S3 putObject",
+                "S3 doesObjectExist"
+              ],
+              "synchronization": "Polling loop with Thread.sleep(1000) up to 1-minute timeout",
+              "error_strategy": "Fail-safe - does not delete source files unless summary write confirmed"
+            },
+            {
+              "name": "processEventsInBucket",
+              "visibility": "private",
+              "signature": "private List<KeyVersion> processEventsInBucket(String bucketName, LambdaLogger logger, Map<String, Pair<Long, String>> latestStatusForTrackingNumber)",
+              "startLine": 117,
+              "endLine": 164,
+              "purpose": "Processes all shipment event files in a single S3 bucket and updates the status map",
+              "algorithm": [
+                "1. List all objects in bucket",
+                "2. For each S3 object:",
+                "   a. Extract tracking number from filename (split on '--')",
+                "   b. Skip if already marked DELIVERED (terminal state)",
+                "   c. Read file contents from S3",
+                "   d. Validate file format (lines must contain ':')",
+                "   e. Parse line 1 for status (format: 'status:VALUE')",
+                "   f. Parse line 2 for timestamp (format: 'timestamp:UNIX_EPOCH')",
+                "   g. Update map if this timestamp is newer than existing entry",
+                "   h. Add to filesProcessed list for cleanup",
+                "3. Return list of processed file keys"
+              ],
+              "aws_services": [
+                "S3 listObjects",
+                "S3 getObjectAsString"
+              ],
+              "data_structure": "HashMap with tracking number as key, Pair<Long, String> (timestamp, status) as value",
+              "optimization_logic": "Skips processing for packages already DELIVERED to avoid unnecessary work"
+            },
+            {
+              "name": "deleteProcessedFiles",
+              "visibility": "private",
+              "signature": "private void deleteProcessedFiles(Map<String, List<KeyVersion>> filesToDelete)",
+              "startLine": 167,
+              "endLine": 173,
+              "purpose": "Bulk deletes processed event files from source S3 buckets after successful summary write",
+              "aws_services": [
+                "S3 deleteObjects (batch operation)"
+              ],
+              "parameters": [
+                {
+                  "name": "filesToDelete",
+                  "type": "Map<String, List<KeyVersion>>",
+                  "description": "Map of bucket name to list of object keys to delete"
+                }
+              ],
+              "batch_processing": "Uses DeleteObjectsRequest for efficient multi-file deletion per bucket"
+            },
+            {
+              "name": "isValidFile",
+              "visibility": "private",
+              "signature": "private boolean isValidFile(String fileContents)",
+              "startLine": 175,
+              "endLine": 186,
+              "purpose": "Validates shipment event file format: must have newlines and all lines must contain colons",
+              "validation_rules": [
+                "File must contain at least one newline character",
+                "Every line must contain a colon (key:value format)"
+              ],
+              "returns": "true if valid, false otherwise"
+            },
+            {
+              "name": "getS3Client",
+              "visibility": "public static",
+              "signature": "public static AmazonS3 getS3Client()",
+              "startLine": 188,
+              "endLine": 190,
+              "purpose": "Factory method to create AWS S3 client with default region configuration",
+              "pattern": "Static factory method",
+              "aws_sdk": "Uses AmazonS3ClientBuilder with Regions.DEFAULT_REGION",
+              "note": "Duplicates S3ClientUtil.getS3Client() - same implementation exists in util package"
+            },
+            {
+              "name": "weakMessageEncryption",
+              "visibility": "public",
+              "signature": "public String weakMessageEncryption(String message, String key) throws Exception",
+              "startLine": 66,
+              "endLine": 71,
+              "purpose": "UNUSED - Example method demonstrating weak cryptography (RSA cipher with AES key mismatch)",
+              "status": "dead_code",
+              "security_issue": "Cipher.getInstance(\"RSA\") paired with AES SecretKeySpec - algorithm mismatch, weak pattern",
+              "note": "Not called anywhere in the codebase, appears to be example code for security analysis tools"
+            },
+            {
+              "name": "connectToShopify",
+              "visibility": "public",
+              "signature": "public ShopifyShop connectToShopify(String subdomain)",
+              "startLine": 73,
+              "endLine": 79,
+              "purpose": "UNUSED - Connects to Shopify API using SDK",
+              "status": "dead_code",
+              "security_issue": "Hardcoded access token 'shpss_sdkfhkjh134134141341344133412312345678' in source code",
+              "note": "Not used in main shipment processing flow, appears to be example code for security analysis"
+            }
+          ],
+
+          "imports": {
+            "aws_lambda": [
+              "com.amazonaws.services.lambda.runtime.Context",
+              "com.amazonaws.services.lambda.runtime.RequestHandler",
+              "com.amazonaws.services.lambda.runtime.LambdaLogger",
+              "com.amazonaws.services.lambda.runtime.events.ScheduledEvent"
+            ],
+            "aws_s3": [
+              "com.amazonaws.services.s3.AmazonS3",
+              "com.amazonaws.services.s3.AmazonS3ClientBuilder",
+              "com.amazonaws.services.s3.model.DeleteObjectsRequest",
+              "com.amazonaws.services.s3.model.ObjectListing",
+              "com.amazonaws.services.s3.model.S3ObjectSummary"
+            ],
+            "internal": [
+              "com.shipmentEvents.util.Constants"
+            ],
+            "external": [
+              "com.shopify.ShopifySdk",
+              "com.shopify.model.ShopifyShop",
+              "org.apache.commons.lang3.tuple.MutablePair",
+              "org.apache.commons.lang3.tuple.Pair"
+            ],
+            "java_std": [
+              "java.nio.charset.StandardCharsets",
+              "java.time.Duration",
+              "java.util.*",
+              "javax.crypto.*"
+            ]
+          },
+
+          "dependencies": {
+            "downstream": [
+              {
+                "type": "internal",
+                "target": "com.shipmentEvents.util.Constants",
+                "usage": "BUCKETS_TO_PROCESS and SUMMARY_BUCKET configuration",
+                "in_scope": true
+              }
+            ],
+            "external": [
+              {
+                "service": "AWS S3",
+                "operations": [
+                  "listObjects - enumerate event files",
+                  "getObjectAsString - read event file contents",
+                  "putObject - write aggregated summary",
+                  "doesObjectExist - verify summary written",
+                  "deleteObjects - cleanup processed files"
+                ]
+              }
+            ]
+          }
+        },
+
+        {
+          "path": "src/main/java/com/shipmentEvents/util/Constants.java",
+          "hash": "e5f6g7h8",
+          "in_scope": true,
+          "scope_role": "downstream",
+          "purpose": "Configuration constants defining S3 bucket names for event sources and summary destination",
+          "lines": 11,
+          "type": "configuration",
+
+          "functions": [],
+
+          "constants": [
+            {
+              "name": "BUCKETS_TO_PROCESS",
+              "type": "List<String>",
+              "value": "[\"shipment-events-from-scanner\", \"shipment-events-from-mobile-app\"]",
+              "purpose": "Source S3 buckets containing shipment event files from different origins",
+              "visibility": "public static final"
+            },
+            {
+              "name": "SUMMARY_BUCKET",
+              "type": "String",
+              "value": "\"shipment-events-summary\"",
+              "purpose": "Destination S3 bucket for aggregated shipment status summaries",
+              "visibility": "public static final"
+            }
+          ],
+
+          "dependencies": {
+            "upstream": [
+              {
+                "type": "internal",
+                "source": "com.shipmentEvents.handlers.EventHandler",
+                "usage": "Reads BUCKETS_TO_PROCESS and SUMMARY_BUCKET",
+                "in_scope": true
+              }
+            ]
+          },
+
+          "architectural_note": "Centralized configuration - changes to bucket names only require modification here"
+        },
+
+        {
+          "path": "src/main/java/com/shipmentEvents/util/S3ClientUtil.java",
+          "hash": "i9j0k1l2",
+          "in_scope": true,
+          "scope_role": "lateral",
+          "purpose": "Utility class providing S3 client factory method",
+          "lines": 14,
+          "type": "utility",
+          "status": "unused",
+
+          "functions": [
+            {
+              "name": "getS3Client",
+              "visibility": "public static",
+              "signature": "public static AmazonS3 getS3Client()",
+              "startLine": 9,
+              "endLine": 11,
+              "purpose": "Factory method to create AWS S3 client with default region",
+              "pattern": "Static factory method",
+              "duplication": "EXACT duplicate of EventHandler.getS3Client() - same implementation"
+            }
+          ],
+
+          "dependencies": {
+            "upstream": [],
+            "note": "Not imported or used anywhere in the codebase - dead code"
+          },
+
+          "code_quality_issues": [
+            {
+              "type": "duplicate_code",
+              "severity": "medium",
+              "description": "Exact duplicate of EventHandler.getS3Client() method - both have identical implementation",
+              "recommendation": "Remove this class and use EventHandler.getS3Client() consistently, or make EventHandler use this utility"
+            },
+            {
+              "type": "unused_code",
+              "severity": "low",
+              "description": "Class is never imported or referenced in the codebase",
+              "recommendation": "Remove this class if not needed, or refactor EventHandler to use it"
+            }
+          ]
+        }
+      ],
+
+      "dependencies": {
+        "internal": [],
+        "external": [
+          {
+            "service": "AWS S3",
+            "buckets": [
+              {
+                "name": "shipment-events-from-scanner",
+                "type": "source",
+                "purpose": "Stores shipment event files from handheld scanners",
+                "operations": ["listObjects", "getObjectAsString", "deleteObjects"]
+              },
+              {
+                "name": "shipment-events-from-mobile-app",
+                "type": "source",
+                "purpose": "Stores shipment event files from mobile applications",
+                "operations": ["listObjects", "getObjectAsString", "deleteObjects"]
+              },
+              {
+                "name": "shipment-events-summary",
+                "type": "destination",
+                "purpose": "Stores aggregated latest status for all tracking numbers",
+                "operations": ["putObject", "doesObjectExist"]
+              }
+            ]
+          },
+          {
+            "service": "AWS Lambda",
+            "trigger": "CloudWatch Events (Scheduled)",
+            "schedule": "Every 15 minutes (cron/rate expression)",
+            "handler": "com.shipmentEvents.handlers.EventHandler::handleRequest"
+          }
+        ]
+      },
+
+      "data_models": [
+        {
+          "name": "Shipment Event File",
+          "type": "external_s3_object",
+          "filename_pattern": "<tracking_number>--<uuid>",
+          "filename_example": "8787323232232332--55322798-dd29-4a04-97f4-93e18feed554",
+          "content_format": {
+            "line_1": "status:<STATUS_VALUE>",
+            "line_2": "timestamp:<UNIX_TIMESTAMP>",
+            "remaining_lines": "tracking history and address information (not parsed)"
+          },
+          "parsed_fields": [
+            {
+              "name": "tracking_number",
+              "source": "filename before '--'",
+              "type": "String",
+              "example": "8787323232232332"
+            },
+            {
+              "name": "status",
+              "source": "line 1 after 'status:'",
+              "type": "String",
+              "examples": ["IN TRANSIT", "DELIVERED", "OUT FOR DELIVERY"]
+            },
+            {
+              "name": "timestamp",
+              "source": "line 2 after 'timestamp:'",
+              "type": "Long",
+              "format": "Unix epoch timestamp in seconds",
+              "example": "1573410202"
+            }
+          ],
+          "storage_locations": [
+            "s3://shipment-events-from-scanner/",
+            "s3://shipment-events-from-mobile-app/"
+          ]
+        },
+        {
+          "name": "Latest Status Map",
+          "type": "runtime_data_structure",
+          "structure": "HashMap<String, Pair<Long, String>>",
+          "key": "Tracking number (String)",
+          "value": "Pair of (timestamp: Long, status: String)",
+          "purpose": "In-memory aggregation maintaining only the latest status per tracking number",
+          "lifetime": "Single Lambda execution (15 minutes max)",
+          "example": {
+            "8787323232232332": "(1573410202, 'IN TRANSIT')",
+            "9998887776665555": "(1573410999, 'DELIVERED')"
+          },
+          "update_logic": "Replace existing entry only if new timestamp > existing timestamp"
+        },
+        {
+          "name": "Summary File",
+          "type": "external_s3_object",
+          "filename_pattern": "<current_timestamp_millis>",
+          "filename_example": "1735473600000",
+          "content": "String representation of latestStatusForTrackingNumber HashMap",
+          "format": "Java toString() output of Map<String, Pair<Long, String>>",
+          "storage_location": "s3://shipment-events-summary/",
+          "purpose": "Snapshot of all active shipment statuses at execution time"
+        },
+        {
+          "name": "Files to Delete Map",
+          "type": "runtime_data_structure",
+          "structure": "HashMap<String, List<KeyVersion>>",
+          "key": "Bucket name (String)",
+          "value": "List of S3 object keys to delete",
+          "purpose": "Tracks which files to cleanup after successful summary write",
+          "cleanup_strategy": "Only deleted if summary write succeeds - fail-safe approach"
+        }
+      ],
+
+      "business_logic": {
+        "domain": "Logistics and package tracking",
+        "use_case": "Multi-source event aggregation for shipment tracking system",
+
+        "workflow": [
+          {
+            "step": 1,
+            "action": "Lambda triggered by CloudWatch scheduled event (15-minute intervals)",
+            "component": "AWS Lambda + CloudWatch Events"
+          },
+          {
+            "step": 2,
+            "action": "Initialize empty latestStatusForTrackingNumber map and filesToDelete map",
+            "component": "processShipmentUpdates"
+          },
+          {
+            "step": 3,
+            "action": "For each source bucket (scanner, mobile-app):",
+            "substeps": [
+              "List all event files in bucket",
+              "For each file: extract tracking number from filename",
+              "Skip if package already DELIVERED (terminal state optimization)",
+              "Read and parse file contents (status + timestamp)",
+              "Update map if this is the newest event for this tracking number",
+              "Track file for deletion"
+            ],
+            "component": "processEventsInBucket"
+          },
+          {
+            "step": 4,
+            "action": "Write aggregated status map to summary bucket with current timestamp as filename",
+            "component": "S3 putObject"
+          },
+          {
+            "step": 5,
+            "action": "Verify summary file exists (poll up to 1 minute for eventual consistency)",
+            "component": "S3 doesObjectExist with polling loop"
+          },
+          {
+            "step": 6,
+            "action": "If summary exists: delete all processed event files from source buckets",
+            "component": "deleteProcessedFiles"
+          },
+          {
+            "step": 7,
+            "action": "If summary missing: throw exception to trigger Lambda retry in 15 minutes",
+            "component": "Exception-based retry mechanism"
+          }
+        ],
+
+        "key_invariants": [
+          "Only the latest event per tracking number is retained based on timestamp",
+          "DELIVERED is a terminal state - no further processing once reached",
+          "Source files are only deleted after summary write is confirmed",
+          "S3 eventual consistency is handled with 1-minute polling loop",
+          "Failed executions trigger automatic retry via Lambda's built-in retry mechanism"
+        ],
+
+        "performance_characteristics": {
+          "execution_frequency": "Every 15 minutes",
+          "batch_processing": "Processes all events from all buckets in single execution",
+          "s3_operations": "Bulk operations (listObjects, deleteObjects batch) for efficiency",
+          "memory_footprint": "Linear in number of unique tracking numbers being tracked",
+          "terminal_state_optimization": "Skips DELIVERED packages to reduce processing"
+        }
+      }
+    }
+  ],
+
+  "infrastructure": {
+    "aws_services": [
+      {
+        "service": "AWS Lambda",
+        "purpose": "Serverless compute for scheduled event processing",
+        "configuration": {
+          "runtime": "Java 8",
+          "handler": "com.shipmentEvents.handlers.EventHandler::handleRequest",
+          "trigger": "CloudWatch Events (scheduled)",
+          "schedule": "rate(15 minutes) [inferred from code comments]"
+        },
+        "integrations": [
+          "Receives ScheduledEvent from CloudWatch Events",
+          "Uses Lambda Context for logging",
+          "Exception-based retry on failure"
+        ]
+      },
+      {
+        "service": "AWS S3",
+        "purpose": "Event storage and aggregated status persistence",
+        "buckets": [
+          {
+            "name": "shipment-events-from-scanner",
+            "role": "Event source",
+            "read": true,
+            "write": false,
+            "delete": true
+          },
+          {
+            "name": "shipment-events-from-mobile-app",
+            "role": "Event source",
+            "read": true,
+            "write": false,
+            "delete": true
+          },
+          {
+            "name": "shipment-events-summary",
+            "role": "Summary destination",
+            "read": true,
+            "write": true,
+            "delete": false
+          }
+        ],
+        "operations": {
+          "listObjects": "Enumerate event files in source buckets",
+          "getObjectAsString": "Read event file contents",
+          "putObject": "Write aggregated summary",
+          "doesObjectExist": "Verify summary written (eventual consistency handling)",
+          "deleteObjects": "Bulk cleanup of processed event files"
+        },
+        "consistency_handling": "Polls doesObjectExist for up to 1 minute to handle S3 eventual consistency"
+      },
+      {
+        "service": "CloudWatch Events",
+        "purpose": "Scheduled Lambda trigger",
+        "schedule": "Every 15 minutes",
+        "event_type": "ScheduledEvent"
+      }
+    ],
+
+    "external_dependencies": [
+      {
+        "name": "Shopify API",
+        "purpose": "UNUSED - Example code for security analysis",
+        "sdk": "com.channelape:shopify-sdk",
+        "status": "Not used in main flow",
+        "security_issue": "Hardcoded access token in connectToShopify method"
+      }
+    ]
+  },
+
+  "patterns": {
+    "architecture": "Event-driven serverless aggregator with scheduled batch processing",
+    "architectural_notes": "Lambda function implements scheduled batch processing pattern - periodically aggregates events from multiple sources and maintains eventual consistency",
+
+    "design_patterns": [
+      {
+        "pattern": "Batch Processing",
+        "description": "Processes all events from all buckets in single execution, then bulk deletes"
+      },
+      {
+        "pattern": "Fail-Safe",
+        "description": "Only deletes source files after confirming summary write succeeded"
+      },
+      {
+        "pattern": "Terminal State Optimization",
+        "description": "Skips processing for packages in DELIVERED state"
+      },
+      {
+        "pattern": "Static Factory Method",
+        "description": "getS3Client() provides centralized S3 client creation"
+      },
+      {
+        "pattern": "Eventual Consistency Handling",
+        "description": "Polling loop to verify S3 write before proceeding with cleanup"
+      }
+    ],
+
+    "data_flow": [
+      "S3 Event Files (multiple sources) -> Lambda trigger (15 min) -> List files -> Parse events -> Aggregate by tracking number -> Write summary to S3 -> Verify write -> Delete source files"
+    ],
+
+    "error_handling": [
+      {
+        "strategy": "Exception-based retry",
+        "description": "Throws RuntimeException on failure to trigger Lambda's built-in retry mechanism",
+        "retry_interval": "15 minutes (next scheduled execution)"
+      },
+      {
+        "strategy": "Fail-safe cleanup",
+        "description": "Only deletes source files if summary write confirmed via doesObjectExist check"
+      },
+      {
+        "strategy": "Validation skip",
+        "description": "Invalid files are logged and skipped without failing entire execution"
+      },
+      {
+        "pattern": "Error message hiding",
+        "location": "Line 62",
+        "issue": "Catches exception and throws new RuntimeException(\"Hiding the exception\") - loses stack trace and original error details"
+      }
+    ],
+
+    "testing": {
+      "unit_tests": "None found",
+      "integration_tests": "None found",
+      "test_coverage": "0%",
+      "recommendation": "Add unit tests for validation, parsing, and aggregation logic; integration tests for S3 interactions"
+    },
+
+    "conventions": [
+      "Final keyword for immutability (logger, constants)",
+      "Static factory methods for AWS client creation",
+      "Apache Commons Pair for dual-value storage",
+      "LambdaLogger for structured logging",
+      "Exception-based flow control for retry logic"
+    ]
+  },
+
+  "code_quality_analysis": {
+    "strengths": [
+      "Clear separation of concerns: handlers/ and util/ packages",
+      "Centralized configuration via Constants class",
+      "Fail-safe approach: verify summary before deleting sources",
+      "Terminal state optimization for DELIVERED packages",
+      "Batch operations for S3 efficiency"
+    ],
+
+    "issues": [
+      {
+        "type": "duplicate_code",
+        "severity": "medium",
+        "location": "EventHandler.getS3Client() and S3ClientUtil.getS3Client()",
+        "description": "Identical S3 client factory methods exist in two places",
+        "impact": "Maintenance burden, potential inconsistency if one is modified",
+        "recommendation": "Remove S3ClientUtil and use EventHandler.getS3Client() consistently, or vice versa"
+      },
+      {
+        "type": "unused_code",
+        "severity": "low",
+        "location": "S3ClientUtil class",
+        "description": "S3ClientUtil is never imported or used anywhere",
+        "recommendation": "Remove the class or refactor EventHandler to use it"
+      },
+      {
+        "type": "dead_code",
+        "severity": "low",
+        "locations": [
+          "EventHandler.weakMessageEncryption()",
+          "EventHandler.connectToShopify()"
+        ],
+        "description": "Methods are not called anywhere in the codebase",
+        "note": "Appear to be example code for security analysis tools (CodeGuru)",
+        "recommendation": "Remove if not needed, or document as example code"
+      },
+      {
+        "type": "security",
+        "severity": "high",
+        "location": "EventHandler.weakMessageEncryption()",
+        "description": "Cipher.getInstance(\"RSA\") paired with AES SecretKeySpec - algorithm mismatch",
+        "recommendation": "Fix algorithm mismatch or remove method if it's only example code"
+      },
+      {
+        "type": "security",
+        "severity": "critical",
+        "location": "EventHandler.connectToShopify() line 74",
+        "description": "Hardcoded Shopify access token in source code",
+        "recommendation": "Move to environment variables or AWS Secrets Manager"
+      },
+      {
+        "type": "error_handling",
+        "severity": "medium",
+        "location": "EventHandler.handleRequest() line 62",
+        "description": "Catches exception and throws RuntimeException(\"Hiding the exception\") - loses diagnostic information",
+        "recommendation": "Log full exception details before throwing, or wrap original exception"
+      },
+      {
+        "type": "validation",
+        "severity": "medium",
+        "location": "EventHandler.processEventsInBucket() lines 143-145",
+        "description": "Empty if block checks for newline but does nothing - likely incomplete code",
+        "recommendation": "Implement proper handling or remove the check"
+      },
+      {
+        "type": "array_bounds",
+        "severity": "medium",
+        "location": "EventHandler.processEventsInBucket() lines 146-151",
+        "description": "Accesses lines[0] and lines[1] without checking array length after split",
+        "recommendation": "Add length check or rely on isValidFile() validation (but ensure it's called first)"
+      },
+      {
+        "type": "resource_management",
+        "severity": "low",
+        "location": "EventHandler.getS3Client() called multiple times",
+        "description": "Creates new S3 client instances on each call instead of reusing",
+        "recommendation": "Consider caching S3 client as instance variable for Lambda container reuse"
+      }
+    ],
+
+    "test_coverage": {
+      "unit_tests": 0,
+      "integration_tests": 0,
+      "recommendation": "Add tests for: file parsing, timestamp comparison logic, validation, aggregation algorithm, S3 interaction mocking"
+    }
+  },
+
+  "dependencies_analysis": {
+    "maven_dependencies": [
+      {
+        "groupId": "com.amazonaws",
+        "artifactId": "aws-lambda-java-core",
+        "version": "1.2.0",
+        "scope": "compile",
+        "usage": "RequestHandler, Context, LambdaLogger interfaces"
+      },
+      {
+        "groupId": "com.amazonaws",
+        "artifactId": "aws-lambda-java-events",
+        "version": "2.2.6",
+        "scope": "compile",
+        "usage": "ScheduledEvent class"
+      },
+      {
+        "groupId": "com.amazonaws",
+        "artifactId": "aws-java-sdk-s3",
+        "version": "1.12.261",
+        "scope": "compile",
+        "usage": "AmazonS3, AmazonS3ClientBuilder, S3 model classes"
+      },
+      {
+        "groupId": "org.apache.commons",
+        "artifactId": "commons-lang3",
+        "version": "3.8",
+        "scope": "compile",
+        "usage": "Pair, MutablePair for status tuple storage"
+      },
+      {
+        "groupId": "com.channelape",
+        "artifactId": "shopify-sdk",
+        "version": "2.3.0 and 1.4.0 (duplicate!)",
+        "scope": "compile",
+        "usage": "UNUSED - ShopifySdk in dead code",
+        "issue": "Duplicate dependency with two different versions in pom.xml",
+        "recommendation": "Remove both versions as the code is unused"
+      }
+    ],
+
+    "dependency_issues": [
+      {
+        "type": "duplicate_dependency",
+        "severity": "high",
+        "description": "shopify-sdk appears twice in pom.xml with versions 2.3.0 and 1.4.0",
+        "recommendation": "Remove both as connectToShopify() is dead code"
+      },
+      {
+        "type": "unused_dependency",
+        "severity": "medium",
+        "description": "shopify-sdk is not used in active code paths",
+        "recommendation": "Remove from pom.xml"
+      },
+      {
+        "type": "version_age",
+        "severity": "low",
+        "description": "AWS SDK 1.x is older generation (current is AWS SDK 2.x)",
+        "recommendation": "Consider upgrading to AWS SDK for Java 2.x for better performance and features"
+      }
+    ]
+  },
+
+  "metadata": {
+    "totalFiles": 3,
+    "scopedFiles": 3,
+    "totalLines": 221,
+    "totalFunctions": 10,
+    "activeFunctions": 6,
+    "deadCodeFunctions": 2,
+    "duplicateFunctions": 1,
+    "analyzedServices": 1,
+    "testFiles": 0,
+    "codeToTestRatio": "N/A - no tests"
+  },
+
+  "recommendations": [
+    {
+      "priority": "high",
+      "category": "security",
+      "action": "Remove or externalize hardcoded Shopify access token",
+      "rationale": "Credentials in source code pose security risk"
+    },
+    {
+      "priority": "high",
+      "category": "code_quality",
+      "action": "Remove duplicate shopify-sdk dependencies from pom.xml",
+      "rationale": "Maven will have version conflict"
+    },
+    {
+      "priority": "medium",
+      "category": "code_quality",
+      "action": "Resolve S3ClientUtil duplication - either use it or remove it",
+      "rationale": "Having two identical implementations creates maintenance burden"
+    },
+    {
+      "priority": "medium",
+      "category": "reliability",
+      "action": "Fix error message hiding - log original exception before throwing",
+      "rationale": "Lost stack traces make debugging production issues difficult"
+    },
+    {
+      "priority": "medium",
+      "category": "reliability",
+      "action": "Add array bounds checking before accessing lines[0] and lines[1]",
+      "rationale": "Prevent ArrayIndexOutOfBoundsException on malformed files"
+    },
+    {
+      "priority": "medium",
+      "category": "testing",
+      "action": "Add unit tests for parsing, validation, and aggregation logic",
+      "rationale": "Zero test coverage makes refactoring risky"
+    },
+    {
+      "priority": "low",
+      "category": "code_quality",
+      "action": "Remove dead code methods (weakMessageEncryption, connectToShopify) or document as examples",
+      "rationale": "Unused code creates confusion"
+    },
+    {
+      "priority": "low",
+      "category": "performance",
+      "action": "Cache S3 client instance to reuse across Lambda invocations",
+      "rationale": "Lambda containers are reused, can optimize client initialization"
+    },
+    {
+      "priority": "low",
+      "category": "modernization",
+      "action": "Consider upgrading to AWS SDK for Java 2.x",
+      "rationale": "Better performance, async support, improved API design"
+    }
+  ]
+}
